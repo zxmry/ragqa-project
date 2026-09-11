@@ -1,0 +1,35 @@
+"""
+Central configuration for the app.
+All values come from environment variables so no secrets are ever hardcoded.
+"""
+import os
+from dotenv import load_dotenv
+
+load_dotenv()  # reads a local .env file if present
+
+
+class Settings:
+    # LLM provider settings
+    ANTHROPIC_API_KEY: str = os.getenv("ANTHROPIC_API_KEY", "")
+    LLM_MODEL: str = os.getenv("LLM_MODEL", "claude-haiku-4-5-20251001")
+
+    # Database
+    DATABASE_URL: str = os.getenv("DATABASE_URL", "sqlite:///./data/app.db")
+
+    # Vector store (Chroma persists to disk here)
+    CHROMA_PERSIST_DIR: str = os.getenv("CHROMA_PERSIST_DIR", "./data/chroma")
+    COLLECTION_NAME: str = os.getenv("COLLECTION_NAME", "documents")
+
+    # Chunking
+    CHUNK_SIZE: int = int(os.getenv("CHUNK_SIZE", "800"))
+    CHUNK_OVERLAP: int = int(os.getenv("CHUNK_OVERLAP", "100"))
+
+    # Retrieval
+    TOP_K: int = int(os.getenv("TOP_K", "4"))
+
+    # Security
+    MAX_QUERY_LENGTH: int = int(os.getenv("MAX_QUERY_LENGTH", "1000"))
+    MAX_UPLOAD_MB: int = int(os.getenv("MAX_UPLOAD_MB", "10"))
+
+
+settings = Settings()
