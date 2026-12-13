@@ -30,6 +30,9 @@ class QueryResponse(BaseModel):
     latency_ms: float
     num_chunks_retrieved: int
     flagged_suspicious: bool
+    input_tokens: int
+    output_tokens: int
+    cost_usd: float
 
 
 class DocumentOut(BaseModel):

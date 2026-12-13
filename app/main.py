@@ -88,6 +88,10 @@ def delete_document(doc_id: int, db: Session = Depends(get_db)):
     db.commit()
 
 
+def _cost(in_tok, out_tok):
+    return (in_tok * settings.PRICE_INPUT_PER_MTOK + out_tok * settings.PRICE_OUTPUT_PER_MTOK) / 1_000_000
+
+
 @app.post("/query", response_model=schemas.QueryResponse)
 def query(request: schemas.QueryRequest, db: Session = Depends(get_db)):
     question = sanitize_query(request.question)
@@ -117,6 +121,9 @@ def query(request: schemas.QueryRequest, db: Session = Depends(get_db)):
         latency_ms=result["latency_ms"],
         num_chunks_retrieved=result["num_chunks_retrieved"],
         flagged_suspicious=result["flagged_suspicious"],
+        input_tokens=result["input_tokens"],
+        output_tokens=result["output_tokens"],
+        cost_usd=_cost(result["input_tokens"], result["output_tokens"]),
     )
 
 
@@ -133,7 +140,7 @@ def analytics_summary(db: Session = Depends(get_db)):
         func.count(q.error),
     ).one()
     in_tok, out_tok = in_tok or 0, out_tok or 0
-    cost = (in_tok * settings.PRICE_INPUT_PER_MTOK + out_tok * settings.PRICE_OUTPUT_PER_MTOK) / 1_000_000
+    cost = _cost(in_tok, out_tok)
 
     return {
         "total_documents": db.query(func.count(models.Document.id)).scalar() or 0,

@@ -160,6 +160,8 @@ def test_query_returns_citations_and_logs_tokens(monkeypatch):
 
     log = client.get("/analytics/logs?limit=1").json()[0]
     assert (log["input_tokens"], log["output_tokens"]) == (120, 8)
+    assert (body["input_tokens"], body["output_tokens"]) == (120, 8)
+    assert body["cost_usd"] == pytest.approx(0.000016)
 
 
 def test_query_flags_injection_attempt(monkeypatch):
