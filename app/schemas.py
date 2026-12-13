@@ -11,11 +11,18 @@ class QueryRequest(BaseModel):
     question: str = Field(..., min_length=1, max_length=1000)
 
 
+class Citation(BaseModel):
+    source: str  # "<filename>#chunk-<n>"
+    quote: str
+
+
 class QueryResponse(BaseModel):
     answer: str
     sources: list[str]
+    citations: list[Citation]
     latency_ms: float
     num_chunks_retrieved: int
+    flagged_suspicious: bool
 
 
 class DocumentOut(BaseModel):
@@ -36,4 +43,8 @@ class QueryLogOut(BaseModel):
     latency_ms: float
     num_chunks_retrieved: int
     avg_retrieval_score: float
+    input_tokens: int
+    output_tokens: int
+    flagged_suspicious: bool
+    error: str | None
     created_at: datetime

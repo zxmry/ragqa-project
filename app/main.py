@@ -2,12 +2,12 @@
 FastAPI entrypoint. Endpoints:
   POST /documents/upload  - upload + ingest a document
   GET  /documents         - list uploaded documents
+  DELETE /documents/{id}  - remove a document and its chunks
   POST /query             - ask a question, get an answer, get logged
   GET  /analytics/summary - aggregate stats for the dashboard
   GET  /analytics/logs    - raw query log rows for the dashboard
   GET  /health            - simple liveness check
 """
-import shutil
 from pathlib import Path
 
 from fastapi import FastAPI, UploadFile, File, Depends, HTTPException
@@ -26,7 +26,7 @@ Base.metadata.create_all(bind=engine)
 
 app = FastAPI(title="RAG Document Q&A API", version="1.0.0")
 
-UPLOAD_DIR = Path("./data/uploads")
+UPLOAD_DIR = Path(settings.UPLOAD_DIR)
 UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 
 
@@ -37,29 +37,37 @@ def health():
 
 @app.post("/documents/upload", response_model=schemas.DocumentOut)
 async def upload_document(file: UploadFile = File(...), db: Session = Depends(get_db)):
-    suffix = Path(file.filename).suffix.lower()
+    filename = Path(file.filename or "").name  # drop any directory parts ("../../x" -> "x")
+    suffix = Path(filename).suffix.lower()
     if suffix not in (".txt", ".md", ".pdf"):
         raise HTTPException(status_code=400, detail="Only .txt, .md, .pdf files are supported.")
 
-    dest_path = UPLOAD_DIR / file.filename
-    with dest_path.open("wb") as f:
-        shutil.copyfileobj(file.file, f)
-
-    size_mb = dest_path.stat().st_size / (1024 * 1024)
-    if size_mb > settings.MAX_UPLOAD_MB:
-        dest_path.unlink(missing_ok=True)
+    max_bytes = settings.MAX_UPLOAD_MB * 1024 * 1024
+    data = await file.read(max_bytes + 1)  # never read more than the limit into memory
+    if len(data) > max_bytes:
         raise HTTPException(status_code=400, detail=f"File exceeds {settings.MAX_UPLOAD_MB}MB limit.")
 
-    text = extract_text(str(dest_path))
-    chunks = chunk_text(text)
-
-    doc = models.Document(filename=file.filename, num_chunks=len(chunks))
+    doc = models.Document(filename=filename, num_chunks=0)
     db.add(doc)
+    db.flush()  # assigns doc.id
+    # Stored under the id, so two uploads with the same name never overwrite each other
+    dest_path = UPLOAD_DIR / f"{doc.id}{suffix}"
+    dest_path.write_bytes(data)
+    doc.stored_path = str(dest_path)
+
+    try:
+        chunks = chunk_text(extract_text(str(dest_path)))
+    except Exception:
+        chunks = []
+    if not chunks:
+        db.rollback()
+        dest_path.unlink(missing_ok=True)
+        raise HTTPException(status_code=400, detail="No readable text found in this file (scanned PDF or corrupt file?).")
+
+    vectorstore.add_chunks(doc.id, filename, chunks)
+    doc.num_chunks = len(chunks)
     db.commit()
     db.refresh(doc)
-
-    vectorstore.add_chunks(doc.id, file.filename, chunks)
-
     return doc
 
 
@@ -68,12 +76,24 @@ def list_documents(db: Session = Depends(get_db)):
     return db.query(models.Document).order_by(models.Document.uploaded_at.desc()).all()
 
 
+@app.delete("/documents/{doc_id}", status_code=204)
+def delete_document(doc_id: int, db: Session = Depends(get_db)):
+    doc = db.get(models.Document, doc_id)
+    if doc is None:
+        raise HTTPException(status_code=404, detail="Document not found.")
+    vectorstore.delete_document(doc_id)
+    if doc.stored_path:
+        Path(doc.stored_path).unlink(missing_ok=True)
+    db.delete(doc)
+    db.commit()
+
+
 @app.post("/query", response_model=schemas.QueryResponse)
 def query(request: schemas.QueryRequest, db: Session = Depends(get_db)):
     question = sanitize_query(request.question)
     result = answer_question(question)
 
-    log = models.QueryLog(
+    db.add(models.QueryLog(
         question=question,
         answer=result["answer"],
         latency_ms=result["latency_ms"],
@@ -81,15 +101,21 @@ def query(request: schemas.QueryRequest, db: Session = Depends(get_db)):
         avg_retrieval_score=result["avg_retrieval_score"],
         input_tokens=result["input_tokens"],
         output_tokens=result["output_tokens"],
-    )
-    db.add(log)
-    db.commit()
+        flagged_suspicious=result["flagged_suspicious"],
+        error=result["error"],
+    ))
+    db.commit()  # failed queries are logged too, so the dashboard shows the error rate
+
+    if result["error"]:
+        raise HTTPException(status_code=502, detail=f"LLM request failed: {result['error']}")
 
     return schemas.QueryResponse(
         answer=result["answer"],
-        sources=list(set(result["sources"])),
+        sources=sorted(set(result["sources"])),
+        citations=result["citations"],
         latency_ms=result["latency_ms"],
         num_chunks_retrieved=result["num_chunks_retrieved"],
+        flagged_suspicious=result["flagged_suspicious"],
     )
 
 

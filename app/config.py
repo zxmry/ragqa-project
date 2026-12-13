@@ -13,11 +13,15 @@ class Settings:
     ANTHROPIC_API_KEY: str = os.getenv("ANTHROPIC_API_KEY", "")
     LLM_MODEL: str = os.getenv("LLM_MODEL", "claude-haiku-5-5")
 
+    # Everything the app writes (SQLite db, vectors, uploads) lives under DATA_DIR
+    DATA_DIR: str = os.getenv("DATA_DIR", "./data")
+
     # Database
-    DATABASE_URL: str = os.getenv("DATABASE_URL", "sqlite:///./data/app.db")
+    DATABASE_URL: str = os.getenv("DATABASE_URL", f"sqlite:///{DATA_DIR}/app.db")
 
     # Vector store (Chroma persists to disk here)
-    CHROMA_PERSIST_DIR: str = os.getenv("CHROMA_PERSIST_DIR", "./data/chroma")
+    CHROMA_PERSIST_DIR: str = os.getenv("CHROMA_PERSIST_DIR", f"{DATA_DIR}/chroma")
+    UPLOAD_DIR: str = os.getenv("UPLOAD_DIR", f"{DATA_DIR}/uploads")
     COLLECTION_NAME: str = os.getenv("COLLECTION_NAME", "documents")
 
     # Chunking

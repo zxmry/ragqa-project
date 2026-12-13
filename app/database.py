@@ -11,7 +11,7 @@ from sqlalchemy.orm import sessionmaker, declarative_base
 from app.config import settings
 
 # Ensure the data directory exists for the default SQLite file
-os.makedirs("./data", exist_ok=True)
+os.makedirs(settings.DATA_DIR, exist_ok=True)
 
 connect_args = {"check_same_thread": False} if settings.DATABASE_URL.startswith("sqlite") else {}
 
