@@ -22,3 +22,6 @@ jobs:
 
       - name: Run tests
         run: pytest -v
+
+      - name: Retrieval eval
+        run: python eval/run_eval.py

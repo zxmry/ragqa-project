@@ -1,9 +1,10 @@
 """
 Turns an uploaded file into a list of text chunks ready for embedding.
 
-Chunking strategy: fixed-size sliding window with overlap. This is the
-simplest strategy that still works well in practice — overlap prevents
-answers from being cut off at a chunk boundary.
+Two chunking strategies (compare them with eval/run_eval.py):
+- paragraph (default): packs whole paragraphs into chunks, so a fact is never
+  split across two chunks unless its paragraph is longer than CHUNK_SIZE
+- fixed: sliding character window with overlap
 """
 from pathlib import Path
 
@@ -26,26 +27,54 @@ def extract_text(file_path: str) -> str:
     raise ValueError(f"Unsupported file type: {suffix}")
 
 
-def chunk_text(text: str, chunk_size: int = None, overlap: int = None) -> list[str]:
-    """Split text into overlapping chunks by character count."""
+def chunk_text(text: str, chunk_size: int = None, overlap: int = None, strategy: str = None) -> list[str]:
+    """Split text into chunks. strategy: "paragraph" (default) or "fixed"."""
     chunk_size = chunk_size or settings.CHUNK_SIZE
-    overlap = overlap or settings.CHUNK_OVERLAP
-
+    overlap = settings.CHUNK_OVERLAP if overlap is None else overlap
+    strategy = strategy or settings.CHUNK_STRATEGY
     text = text.strip()
     if not text:
         return []
+    if strategy == "fixed":
+        return _chunk_fixed(text, chunk_size, overlap)
+    return _chunk_paragraphs(text, chunk_size, overlap)
 
-    chunks = []
-    start = 0
-    text_len = len(text)
 
-    while start < text_len:
-        end = min(start + chunk_size, text_len)
+def _chunk_fixed(text: str, chunk_size: int, overlap: int) -> list[str]:
+    """Fixed-size character window with overlap. Can cut words and sentences in half."""
+    overlap = min(overlap, chunk_size - 1)  # otherwise the window never moves forward
+    chunks, start = [], 0
+    while start < len(text):
+        end = min(start + chunk_size, len(text))
         chunk = text[start:end].strip()
         if chunk:
             chunks.append(chunk)
-        if end == text_len:
+        if end == len(text):
             break
-        start = end - overlap  # step forward, keeping overlap
+        start = end - overlap
+    return chunks
 
+
+def _chunk_paragraphs(text: str, chunk_size: int, overlap: int) -> list[str]:
+    """
+    Pack whole paragraphs (split on blank lines) into chunks of up to chunk_size
+    characters, so facts aren't cut mid-sentence. A paragraph longer than
+    chunk_size falls back to the fixed window.
+    """
+    chunks, current = [], ""
+    for para in (p.strip() for p in text.split("\n\n")):
+        if not para:
+            continue
+        if len(para) > chunk_size:
+            if current:
+                chunks.append(current)
+                current = ""
+            chunks.extend(_chunk_fixed(para, chunk_size, overlap))
+        elif current and len(current) + 2 + len(para) > chunk_size:
+            chunks.append(current)
+            current = para
+        else:
+            current = f"{current}\n\n{para}" if current else para
+    if current:
+        chunks.append(current)
     return chunks

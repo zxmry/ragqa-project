@@ -28,9 +28,10 @@ class Settings:
     UPLOAD_DIR: str = os.getenv("UPLOAD_DIR", f"{DATA_DIR}/uploads")
     COLLECTION_NAME: str = os.getenv("COLLECTION_NAME", "documents")
 
-    # Chunking
-    CHUNK_SIZE: int = int(os.getenv("CHUNK_SIZE", "800"))
-    CHUNK_OVERLAP: int = int(os.getenv("CHUNK_OVERLAP", "100"))
+    # Chunking: "paragraph" or "fixed" (see eval/ for how they compare)
+    CHUNK_STRATEGY: str = os.getenv("CHUNK_STRATEGY", "paragraph")
+    CHUNK_SIZE: int = int(os.getenv("CHUNK_SIZE", "400"))
+    CHUNK_OVERLAP: int = int(os.getenv("CHUNK_OVERLAP", "50"))
 
     # Retrieval
     TOP_K: int = int(os.getenv("TOP_K", "4"))

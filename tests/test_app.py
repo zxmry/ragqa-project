@@ -194,3 +194,14 @@ def test_summary_reports_cost(monkeypatch):
     # 120 input + 8 output tokens at $0.10 / $0.50 per million
     assert after["estimated_cost_usd"] - before["estimated_cost_usd"] == pytest.approx(0.000016, abs=1e-6)
     assert after["total_queries"] == before["total_queries"] + 1
+
+
+def test_paragraph_chunks_keep_paragraphs_whole():
+    paras = ["Alpha " * 10, "Beta " * 10, "Gamma " * 10]
+    chunks = chunk_text("\n\n".join(paras), chunk_size=130, overlap=0, strategy="paragraph")
+    assert chunks == [paras[0].strip() + "\n\n" + paras[1].strip(), paras[2].strip()]
+
+
+def test_fixed_chunks_respect_zero_overlap_and_never_loop():
+    assert chunk_text("abcdefghij", chunk_size=5, overlap=0, strategy="fixed") == ["abcde", "fghij"]
+    assert len(chunk_text("a" * 50, chunk_size=10, overlap=99, strategy="fixed")) > 1
