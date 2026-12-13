@@ -11,7 +11,7 @@ load_dotenv()  # reads a local .env file if present
 class Settings:
     # LLM provider settings
     ANTHROPIC_API_KEY: str = os.getenv("ANTHROPIC_API_KEY", "")
-    LLM_MODEL: str = os.getenv("LLM_MODEL", "claude-haiku-4-5-20251001")
+    LLM_MODEL: str = os.getenv("LLM_MODEL", "claude-haiku-5-5")
 
     # Database
     DATABASE_URL: str = os.getenv("DATABASE_URL", "sqlite:///./data/app.db")
