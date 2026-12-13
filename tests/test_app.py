@@ -156,6 +156,7 @@ def test_query_returns_citations_and_logs_tokens(monkeypatch):
     assert body["citations"] == [{"source": "refunds.txt#chunk-0", "quote": "return any product within 30 days"}]
     blocks = fake.calls[0]["messages"][0]["content"]
     assert blocks[0]["type"] == "search_result" and blocks[-1]["type"] == "text"
+    assert body["passages"] and "#chunk-" in body["passages"][0]["source"]
 
     log = client.get("/analytics/logs?limit=1").json()[0]
     assert (log["input_tokens"], log["output_tokens"]) == (120, 8)
@@ -182,3 +183,14 @@ def test_refusal_is_reported(monkeypatch):
     monkeypatch.setattr(rag, "_client", SimpleNamespace(messages=FakeMessages(fake_response("refusal"))))
     body = client.post("/query", json={"question": "Refund window?"}).json()
     assert "declined" in body["answer"]
+
+
+def test_summary_reports_cost(monkeypatch):
+    upload("refunds.txt", DOC)
+    monkeypatch.setattr(rag, "_client", SimpleNamespace(messages=FakeMessages(fake_response())))
+    before = client.get("/analytics/summary").json()
+    client.post("/query", json={"question": "Refund window?"})
+    after = client.get("/analytics/summary").json()
+    # 120 input + 8 output tokens at $0.10 / $0.50 per million
+    assert after["estimated_cost_usd"] - before["estimated_cost_usd"] == pytest.approx(0.000016, abs=1e-6)
+    assert after["total_queries"] == before["total_queries"] + 1

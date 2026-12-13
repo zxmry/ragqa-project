@@ -88,6 +88,10 @@ def answer_question(question: str) -> dict:
         "answer": answer.strip(),
         "citations": citations,
         "sources": [m.get("filename", "unknown") for m in metadatas],
+        "passages": [
+            {"source": f"{m.get('filename', 'unknown')}#chunk-{m.get('chunk_index', 0)}", "text": c, "score": round(sc, 4)}
+            for c, m, sc in zip(chunks, metadatas, scores)
+        ],
         "latency_ms": round((time.time() - start) * 1000, 2),
         "num_chunks_retrieved": len(chunks),
         "avg_retrieval_score": round(sum(scores) / len(scores), 4) if scores else 0.0,

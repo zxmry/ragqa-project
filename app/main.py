@@ -12,7 +12,7 @@ from pathlib import Path
 
 from fastapi import FastAPI, UploadFile, File, Depends, HTTPException
 from sqlalchemy.orm import Session
-from sqlalchemy import func
+from sqlalchemy import case, func
 
 from app.database import Base, engine, get_db
 from app import models, schemas
@@ -113,6 +113,7 @@ def query(request: schemas.QueryRequest, db: Session = Depends(get_db)):
         answer=result["answer"],
         sources=sorted(set(result["sources"])),
         citations=result["citations"],
+        passages=result["passages"],
         latency_ms=result["latency_ms"],
         num_chunks_retrieved=result["num_chunks_retrieved"],
         flagged_suspicious=result["flagged_suspicious"],
@@ -121,18 +122,32 @@ def query(request: schemas.QueryRequest, db: Session = Depends(get_db)):
 
 @app.get("/analytics/summary")
 def analytics_summary(db: Session = Depends(get_db)):
-    total_queries = db.query(func.count(models.QueryLog.id)).scalar() or 0
-    avg_latency = db.query(func.avg(models.QueryLog.latency_ms)).scalar() or 0
-    avg_relevance = db.query(func.avg(models.QueryLog.avg_retrieval_score)).scalar() or 0
-    total_docs = db.query(func.count(models.Document.id)).scalar() or 0
-    total_chunks = vectorstore.count()
+    q = models.QueryLog
+    total_queries, avg_latency, avg_relevance, in_tok, out_tok, flagged, errors = db.query(
+        func.count(q.id),
+        func.avg(q.latency_ms),
+        func.avg(q.avg_retrieval_score),
+        func.sum(q.input_tokens),
+        func.sum(q.output_tokens),
+        func.sum(case((q.flagged_suspicious, 1), else_=0)),
+        func.count(q.error),
+    ).one()
+    in_tok, out_tok = in_tok or 0, out_tok or 0
+    cost = (in_tok * settings.PRICE_INPUT_PER_MTOK + out_tok * settings.PRICE_OUTPUT_PER_MTOK) / 1_000_000
 
     return {
-        "total_documents": total_docs,
-        "total_chunks_indexed": total_chunks,
+        "total_documents": db.query(func.count(models.Document.id)).scalar() or 0,
+        "total_chunks_indexed": vectorstore.count(),
         "total_queries": total_queries,
-        "avg_latency_ms": round(avg_latency, 2),
-        "avg_retrieval_relevance": round(avg_relevance, 4),
+        "avg_latency_ms": round(avg_latency or 0, 2),
+        "avg_retrieval_relevance": round(avg_relevance or 0, 4),
+        "total_input_tokens": in_tok,
+        "total_output_tokens": out_tok,
+        "estimated_cost_usd": round(cost, 6),
+        "flagged_queries": flagged or 0,
+        "failed_queries": errors,
+        "model": settings.LLM_MODEL,
+        "llm_configured": bool(settings.ANTHROPIC_API_KEY),
     }
 
 

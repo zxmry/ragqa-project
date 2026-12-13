@@ -12,6 +12,10 @@ class Settings:
     # LLM provider settings
     ANTHROPIC_API_KEY: str = os.getenv("ANTHROPIC_API_KEY", "")
     LLM_MODEL: str = os.getenv("LLM_MODEL", "claude-haiku-5-5")
+    # USD per million tokens, for the dashboard's cost estimate (Haiku 5.5 list price).
+    # Update these if you change LLM_MODEL.
+    PRICE_INPUT_PER_MTOK: float = float(os.getenv("PRICE_INPUT_PER_MTOK", "0.10"))
+    PRICE_OUTPUT_PER_MTOK: float = float(os.getenv("PRICE_OUTPUT_PER_MTOK", "0.50"))
 
     # Everything the app writes (SQLite db, vectors, uploads) lives under DATA_DIR
     DATA_DIR: str = os.getenv("DATA_DIR", "./data")

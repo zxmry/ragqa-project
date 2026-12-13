@@ -16,10 +16,17 @@ class Citation(BaseModel):
     quote: str
 
 
+class Passage(BaseModel):
+    source: str
+    text: str
+    score: float  # cosine similarity to the question, 0-1
+
+
 class QueryResponse(BaseModel):
     answer: str
     sources: list[str]
     citations: list[Citation]
+    passages: list[Passage]
     latency_ms: float
     num_chunks_retrieved: int
     flagged_suspicious: bool
